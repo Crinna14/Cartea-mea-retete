@@ -1,0 +1,10 @@
+{
+  "name": "Rețetele mele",
+  "short_name": "Rețete",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf8f1",
+  "theme_color": "#263f33",
+  "lang": "ro",
+  "icons": []
+}
