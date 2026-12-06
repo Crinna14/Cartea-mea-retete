@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9eee5">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Rețetele mele</title>
+<style>
+:root{--ink:#29352d;--muted:#68756b;--green:#55765d;--pale:#e9eee5;--paper:#fffdf8;--line:#dce4d9}
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:24px 20px 18px;background:var(--pale)}h1{margin:0;font-size:27px}header p{margin:7px 0 0;color:var(--muted)}
+main{max-width:760px;margin:auto;padding:16px}.panel,.recipe{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:17px;margin-bottom:15px;box-shadow:0 3px 14px #25351b0a}
+h2{font-size:19px;margin:0 0 12px}h3{font-size:15px;letter-spacing:.06em;color:var(--green);margin:18px 0 8px}
+textarea,input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;background:white;color:var(--ink)}
+textarea{min-height:130px;resize:vertical}label{display:block;font-weight:600;margin:10px 0 6px}
+button{border:0;border-radius:12px;padding:12px 15px;font:600 15px inherit;background:var(--green);color:white;cursor:pointer}
+button.secondary{background:#e8eee6;color:var(--ink)}button.danger{background:#f4e8e4;color:#7a3d32}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hint{color:var(--muted);font-size:13px;line-height:1.45}
+.recipe-item{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:flex-start}.recipe-item:last-child{border:0}
+.recipe-item input{flex:1;min-width:0}.recipe-item button{padding:8px 10px}
+.recipe-title{font-size:21px;font-weight:700}
+.empty{color:var(--muted);text-align:center;padding:18px}
+#status{margin-top:8px;color:var(--green);font-size:14px}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1>Rețetele mele</h1><p>Vorbește natural. Rețeta se așază pe categorii.</p></header>
+<main>
+<section class="panel">
+<h2>1. Spune sau scrie rețeta</h2>
+<label for="recipeName">Numele rețetei</label><input id="recipeName" placeholder="Ex.: Prăjitură de casă">
+<label for="raw">Textul rețetei</label>
+<textarea id="raw" placeholder="Ex.: Pentru început pun 200 de grame de făină, două ouă și 100 ml de lapte. Amestec bine. Torn compoziția în tavă și coc la 180 de grade timp de 30 de minute."></textarea>
+<div class="actions"><button id="mic">🎙️ Dictează</button><button class="secondary" id="stop">Oprește dictarea</button><button id="organize">Organizează rețeta</button></div>
+<div id="status" aria-live="polite"></div>
+<p class="hint">Dictarea depinde de suportul Safari și de conexiunea la internet. Dacă microfonul nu funcționează, poți scrie sau lipi textul aici.</p>
+</section>
+<section class="panel" id="editor" hidden>
+<h2>2. Verifică și corectează</h2>
+<label for="outName">Denumire</label><input id="outName">
+<h3>INGREDIENTE</h3><div id="ingredients"></div><button class="secondary" id="addIngredient">+ Ingredient</button>
+<h3>MOD DE PREPARARE</h3><div id="steps"></div><button class="secondary" id="addStep">+ Pas</button>
+<h3>TIMP ȘI TEMPERATURĂ</h3>
+<label for="prepTime">Timp</label><input id="prepTime" placeholder="Ex.: 30 de minute">
+<label for="temp">Temperatură</label><input id="temp" placeholder="Ex.: 180°C">
+<label for="notes">Observații</label><textarea id="notes" placeholder="Secrete, înlocuiri, trucuri..."></textarea>
+<div class="actions"><button id="save">Salvează rețeta</button><button class="secondary" id="pdf">Exportă PDF / Printează</button></div>
+</section>
+<section class="panel">
+<h2>Cartea mea de rețete</h2><div id="saved"><div class="empty">Încă nu ai salvat nicio rețetă.</div></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let recipes=JSON.parse(localStorage.getItem('retetele-mele-v2')||'[]');
+const numberWords={'zero':'0','unu':'1','una':'1','un':'1','o':'1','doi':'2','două':'2','doua':'2','trei':'3','patru':'4','cinci':'5','șase':'6','sase':'6','șapte':'7','sapte':'7','opt':'8','nouă':'9','noua':'9','zece':'10','unsprezece':'11','doisprezece':'12','douăzeci':'20','douazeci':'20','treizeci':'30','patruzeci':'40','cincizeci':'50','șaizeci':'60','saizeci':'60','șaptezeci':'70','saptezeci':'70','optzeci':'80','nouăzeci':'90','nouazeci':'90','sută':'100','suta':'100','sute':'100','mie':'1000','mii':'1000'};
+function normalizeNumbers(s){
+  const words=Object.keys(numberWords).sort((a,b)=>b.length-a.length).join('|');
+  const re=new RegExp('\\b(?:'+words+')(?:[ -]+(?:'+words+'))*\\b','giu');
+  return s.replace(re, m=>{
+    const toks=m.toLocaleLowerCase('ro').split(/[ -]+/); let total=0, group=0;
+    for(const t of toks){const n=Number(numberWords[t]||0);if(n===100){group=Math.max(1,group)*100;}else if(n===1000){total+=(group||1)*1000;group=0;}else if(n>=20&&n<100){group+=n;}else if(n>0&&n<20){group+=n;}}
+    return String(total+group)||m;
+  });
+}
+function clean(s){return normalizeNumbers(s).replace(/\b(grade Celsius|grade celsius|grade)\b/gi,'°C').replace(/\bgrame?\b/gi,'g').replace(/\bmililitri?\b/gi,'ml').replace(/\bkilograme?\b/gi,'kg').replace(/\blingurițe?\b/gi,'linguriță').replace(/\blinguri?\b/gi,'lingură').replace(/\s+/g,' ').trim();}
+function splitSentences(s){return clean(s).split(/(?<=[.!?;])\s+|\n+/).map(x=>x.replace(/[.!?;]+$/,'').trim()).filter(Boolean);}
+const ingredientHints=/\b(făină|faina|ouă|oua|ou|lapte|zahăr|zahar|ulei|unt|sare|piper|drojdie|smântână|smantana|iaurt|apă|apa|cacao|ciocolată|ciocolata|vanilie|brânză|branza|cartofi|roșii|rosii|ceapă|ceapa|usturoi|carne|orez|paste|morcov|mere|lămâie|lamaie|miere|scorțișoară|scortisoara)\b/i;
+const actionHints=/\b(amestec|amestecăm|adauga|adaugă|punem|pune|turnăm|toarnă|frământ|framant|batem|bate|încălzim|incalzim|preîncălzim|preincalzim|coacem|coc|introducem|introdu|lăsăm|lasam|lasă|tăiem|taiem|curățăm|curatam|fierbem|prăjim|prajim|servim|presărăm|presaram|omogenizăm|omogenizam)\b/i;
+function organize(text){
+ const parts=splitSentences(text), ingredients=[],steps=[],other=[];
+ let time='',temp='',notes=[];
+ for(let p of parts){
+  const timeM=p.match(/(?:timp de|pentru|circa|aproximativ)?\s*(\d+(?:[.,]\d+)?)\s*(minute|minut|min|ore|oră|ora)\b/i);
+  const tempM=p.match(/(\d+(?:[.,]\d+)?)\s*(?:°\s*C|°C|grade\s*Celsius|grade)\b/i);
+  if(timeM)time=timeM[1]+' '+(timeM[2].toLowerCase().startsWith('or')?'ore':'minute');
+  if(tempM)temp=tempM[1]+'°C';
+  if(ingredientHints.test(p) && !actionHints.test(p)){ingredients.push(p);continue;}
+  if(actionHints.test(p)){steps.push(p);continue;}
+  if(ingredientHints.test(p)){ingredients.push(p);continue;}
+  if(timeM||tempM){other.push(p);continue;}
+  notes.push(p);
+ }
+ // If speech contains a sentence listing ingredients, split at common conjunctions only before ingredient names.
+ return {ingredients,steps,time,temp,notes:notes.join('. ')};
+}
+function addRow(container,value='',placeholder=''){
+ const d=document.createElement('div');d.className='recipe-item';const i=document.createElement('input');i.value=value;i.placeholder=placeholder;
+ const b=document.createElement('button');b.className='danger';b.textContent='Șterge';b.onclick=()=>d.remove();d.append(i,b);container.append(d);
+}
+function fillEditor(data){
+ $('editor').hidden=false;$('outName').value=$('recipeName').value||'Rețetă nouă';
+ $('ingredients').innerHTML='';$('steps').innerHTML='';
+ data.ingredients.forEach(x=>addRow($('ingredients'),x,'Ingredient și cantitate'));
+ data.steps.forEach(x=>addRow($('steps'),x,'Pas de preparare'));
+ if(!data.ingredients.length)addRow($('ingredients'));
+ if(!data.steps.length)addRow($('steps'));
+ $('prepTime').value=data.time;$('temp').value=data.temp;$('notes').value=data.notes;
+}
+$('organize').onclick=()=>{const t=$('raw').value.trim();if(!t){$('status').textContent='Scrie sau dictează mai întâi rețeta.';return;}fillEditor(organize(t));$('status').textContent='Am separat informațiile pe categorii. Verifică și corectează înainte de salvare.';};
+$('addIngredient').onclick=()=>addRow($('ingredients'),'','Ingredient și cantitate');
+$('addStep').onclick=()=>addRow($('steps'),'','Pas de preparare');
+function values(id){return [...$(id).querySelectorAll('input')].map(x=>x.value.trim()).filter(Boolean);}
+$('save').onclick=()=>{const r={id:Date.now(),name:$('outName').value||'Rețetă fără nume',ingredients:values('ingredients'),steps:values('steps'),time:$('prepTime').value,temp:$('temp').value,notes:$('notes').value};recipes.unshift(r);localStorage.setItem('retetele-mele-v2',JSON.stringify(recipes));render();$('status').textContent='Rețeta a fost salvată pe acest dispozitiv.';};
+function render(){const root=$('saved');root.innerHTML='';if(!recipes.length){root.innerHTML='<div class="empty">Încă nu ai salvat nicio rețetă.</div>';return;}recipes.forEach(r=>{const a=document.createElement('article');a.className='recipe';let esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));a.innerHTML=`<div class="recipe-title">${esc(r.name)}</div><h3>INGREDIENTE</h3><ul>${r.ingredients.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><h3>MOD DE PREPARARE</h3><ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>${r.time?`<p><b>Timp:</b> ${esc(r.time)}</p>`:''}${r.temp?`<p><b>Temperatură:</b> ${esc(r.temp)}</p>`:''}${r.notes?`<p><b>Observații:</b> ${esc(r.notes)}</p>`:''}<div class="actions"><button class="secondary" data-print="${r.id}">PDF / Printează</button><button class="danger" data-del="${r.id}">Șterge</button></div>`;root.append(a);});root.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{recipes=recipes.filter(r=>r.id!=b.dataset.del);localStorage.setItem('retetele-mele-v2',JSON.stringify(recipes));render();});root.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>{const r=recipes.find(x=>x.id==b.dataset.print);printRecipe(r);});}
+function printRecipe(r){const w=window.open('','_blank');if(!w){alert('Permite deschiderea ferestrei pentru imprimare.');return;}const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));w.document.write(`<html lang="ro"><meta charset="utf-8"><title>${esc(r.name)}</title><style>body{font:16px Georgia;margin:40px;line-height:1.5}h1{color:#42634b}h2{margin-top:25px;color:#42634b}</style><h1>${esc(r.name)}</h1><h2>Ingrediente</h2><ul>${r.ingredients.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><h2>Mod de preparare</h2><ol>${r.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p><b>Timp:</b> ${esc(r.time)} &nbsp; <b>Temperatură:</b> ${esc(r.temp)}</p><p>${esc(r.notes)}</p><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();}
+$('pdf').onclick=()=>{const r={name:$('outName').value,ingredients:values('ingredients'),steps:values('steps'),time:$('prepTime').value,temp:$('temp').value,notes:$('notes').value};printRecipe(r);};
+let recognition;
+$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('status').textContent='Dictarea vocală nu este disponibilă în acest browser. Folosește câmpul de text.';return;}if(recognition){recognition.stop();}recognition=new SR();recognition.lang='ro-RO';recognition.continuous=true;recognition.interimResults=true;recognition.onresult=e=>{let final='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)final+=e.results[i][0].transcript+' ';}$('raw').value+=final;};recognition.onerror=e=>$('status').textContent='Dictarea s-a oprit: '+e.error;recognition.onend=()=>$('status').textContent='Dictarea s-a încheiat. Apasă „Organizează rețeta”.';recognition.start();$('status').textContent='Te ascult...';};
+$('stop').onclick=()=>recognition&&recognition.stop();
+render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
